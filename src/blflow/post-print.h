@@ -23,6 +23,7 @@ inline void startPostPrint(int fan, const PostPrintSettings &settings, uint32_t 
 inline bool recordPrintState(const char *state) {
     if (!state || !printerVariables.online) return false;
     if (strcmp(state, "RUNNING") == 0) {
+        for (auto &run : printerVariables.postPrint) run.active = false;
         printerVariables.printWasRunning = true;
         return true;
     }

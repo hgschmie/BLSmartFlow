@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0 — 2026-11-28
+
+- A new print's first `RUNNING` report ends any active Post Print timers. Both fan outputs immediately resume their configured modes. Post Print starts a fresh timer when the new job ends.
+
 ## 2.0.0 — 2026-11-25
 
 - Added a default Dashboard with live nozzle temperature and commanded output history for both fans. Choose five minutes, one hour, six hours, or 24 hours. History is sampled on the controller and resets on reboot.

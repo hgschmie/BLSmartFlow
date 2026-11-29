@@ -73,7 +73,7 @@ From the project folder, upload the versioned firmware image to the controller. 
 
 ```bash
 curl --fail --show-error \
-  -F "update=@build/esp32dev/firmware-2.0.0.bin" \
+  -F "update=@build/esp32dev/firmware-2.1.0.bin" \
   "http://CONTROLLER_IP/update"
 ```
 
@@ -180,7 +180,7 @@ Each source starts at **0% after boot** and keeps its last valid speed when MQTT
 
 Enable **Post Print** below **Follow Printer Fan**, enter a duration in seconds (1–86400) and a speed (0–100%), and save. For example, **600 s at 100%** runs for ten minutes. Post Print can be enabled alongside either normal override; it does not change the Static Fan Speed or Follow Printer Fan switches.
 
-After observing `RUNNING` on the current MQTT connection, the next `FINISH`, `FAILED`, or `IDLE` report starts the timer. Partial updates and intervening `PREPARE` or `PAUSE` reports preserve that observation. Repeated end reports do not restart it. `PREPARE`, `RUNNING`, and `PAUSE` do not cancel or alter an already running countdown.
+When the controller receives `RUNNING` for a new print, it cancels any active Post Print timers and immediately resumes each fan's configured mode. Preparation, pauses, and partial MQTT updates leave an existing countdown running. After the controller observes `RUNNING` on the current connection, the first `FINISH`, `FAILED`, or `IDLE` report starts a fresh timer for each fan with Post Print enabled.
 
 During the timer, its speed takes priority over the normal mode, and **Post Print: 600s** (with the remaining seconds) replaces the source label beneath the fan percentage. Telemetry refreshes every second. When the timer expires, the fan returns to its current static speed, mapped last reported printer-fan speed, or temperature curve. A reset or detected Wi-Fi/MQTT disconnect clears both timers and the previous running observation; reconnecting to an end state cannot start an old timer. Only settings are stored in flash.
 

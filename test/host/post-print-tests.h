@@ -122,15 +122,35 @@ void postPrintTests() {
         assertPWM(300,0,0);
         mockMillis += 1000; assertPWM(300,77,77);
     });
-    check("running, prepare, and pause do not change an active countdown", [] {
+    check("a new running print cancels the shared countdown and resumes the temperature curve", [] {
         assert(options({{"postPrint","on"},{"postPrintSeconds","10"}}) == 200);
         finishPrint();
         mockMillis = 2000;
-        for (const char *state : {"PREPARE", "RUNNING", "PAUSE"}) {
+        for (const char *state : {"PREPARE", "PAUSE"}) {
             printState(state);
             assert(postPrintSecondsRemaining(0,millis()) == 8);
             assertPWM(0,100,100);
         }
+        printState("RUNNING");
+        assert(postPrintSecondsRemaining(0,millis()) == 0 && postPrintSecondsRemaining(1,millis()) == 0);
+        assertPWM(180,50,50);
+        printState("FINISH");
+        assert(postPrintSecondsRemaining(0,millis()) == 10 && postPrintSecondsRemaining(1,millis()) == 10);
+    });
+    check("a new running print clears both independent timers and restores live outputs", [] {
+        assert(options({{"fansSynchronized","off"},{"staticfan","on"},{"staticfanspeed","31"},
+            {"followPrinterFan2","on"},{"printerFanSource2","chamber"},
+            {"postPrint","on"},{"postPrint2","on"},{"postPrintSpeed2","55"}}) == 200);
+        const auto disk = savedConfig();
+        finishPrint(); assertPWM(0,100,55);
+        mockMillis = 2000;
+        report(R"({"print":{"gcode_state":"RUNNING","big_fan2_speed":12}})");
+        assertPWM(0,31,80);
+        handleSensorData(); auto json = response();
+        assert(json["postPrintRemaining"] == 0 && json["postPrintRemaining2"] == 0);
+        printState("RUNNING"); assertPWM(0,31,80);
+        printState("FINISH"); assertPWM(0,100,55);
+        assert(savedConfig() == disk);
     });
     check("Wi-Fi or MQTT loss clears both timers and restores outputs before reconnecting", [] {
         assert(options({{"fansSynchronized","off"},{"staticfan","on"},{"staticfanspeed","28"},
