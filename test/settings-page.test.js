@@ -684,6 +684,61 @@ async function runningPostPrintPage(config = separateConfig) {
   return page;
 }
 
+test('Dashboard filter warnings change at 100 and 10 hours and distinguish expiry from disabled', async () => {
+  const page = await readyPage();
+  for (const [minutes, level, label] of [
+    [60000, 'healthy', 'Filter · 1000 hours, 0 minutes'],
+    [6001, 'healthy', 'Filter · 100 hours, 1 minute'], [6000, 'warning', 'Filter low · 100 hours, 0 minutes'],
+    [601, 'warning', 'Filter low · 10 hours, 1 minute'], [600, 'critical', 'Filter critical · 10 hours, 0 minutes'],
+    [61, 'critical', 'Filter critical · 1 hour, 1 minute'],
+    [1, 'critical', 'Filter critical · 0 hours, 1 minute'], [0, 'critical', 'Replace filter · 0 hours, 0 minutes']
+  ]) {
+    page.context.applySensorData({ temp: 0, speed: 0, filters: [
+      { hours: 1000, remainingMinutes: minutes }, { hours: 0, remainingMinutes: 0 }
+    ]});
+    const badge = page.get('filterBadge1');
+    assert.equal(badge.hidden, false);
+    assert.equal(badge.className, 'filter-badge ' + level);
+    assert.equal(badge.textContent, label + ' remaining');
+    assert.equal(page.get('filterBadge2').hidden, true);
+    assert.equal(page.get('resetFilter2').disabled, true);
+  }
+});
+
+test('saving or replacing a synchronized filter only changes that filter and preserves other drafts', async () => {
+  const page = await readyPage();
+  const sensor = { speed: 75, temp: 0, filters: [
+    { hours: 800, remainingMinutes: 12000 }, { hours: 200, remainingMinutes: 1 }
+  ]};
+  page.context.applySensorData(sensor);
+  page.get('filterHours1').value = '900';
+  page.trigger('filterHours1', 'input');
+  page.context.fetchSensorData();
+  page.trigger('resetFilter2', 'click');
+  let request = page.pending('/filterLifetime');
+  assert.equal(request.options.method, 'POST');
+  assert.deepEqual(Object.fromEntries(request.options.body), { fan: '2', reset: '1' });
+  const renewed = { ...sensor, filters: [sensor.filters[0], { hours: 200, remainingMinutes: 12000 }] };
+  await page.respond('/filterLifetime', renewed);
+  await page.respond('/sensorData', sensor);
+  assert.equal(page.get('filterHours1').value, '900');
+  assert.equal(page.get('resetFilter1').disabled, true);
+  assert.equal(page.get('filterBadge2').textContent, 'Filter · 200 hours, 0 minutes remaining');
+  page.trigger('filterForm1', 'submit');
+  request = page.pending('/filterLifetime');
+  assert.deepEqual(Object.fromEntries(request.options.body), { fan: '1', hours: '900' });
+  await page.respond('/filterLifetime', 'Flash write failed', 500);
+  assert.match(page.get('filterStatus1').textContent, /Flash write failed/);
+  assert.equal(page.get('saveFilter1').disabled, false);
+  page.trigger('filterForm1', 'submit');
+  await page.respond('/filterLifetime', { ...sensor, filters: [
+    { hours: 900, remainingMinutes: 54000 }, renewed.filters[1]
+  ]});
+  assert.equal(page.get('saveFilter1').disabled, true);
+  assert.equal(page.get('resetFilter1').disabled, false);
+  assert.equal(page.get('filterBadge1').textContent, 'Filter · 900 hours, 0 minutes remaining');
+});
+
 test('fan image buttons activate only during Post Print and cancel the selected fan', async () => {
   const page = await readyPage(separateConfig);
   assert.equal(page.get('fanButton1').disabled, true);

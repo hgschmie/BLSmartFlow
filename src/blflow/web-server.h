@@ -394,6 +394,17 @@ void handleSensorData() {
     doc["temp"] = printerVariables.nozzletemp;
     doc["speed"] = globalVariables.fanSpeed;
     doc["speed2"] = globalVariables.fanSpeed2;
+    JsonArray counters = doc["filters"].to<JsonArray>();
+    for (const auto &filter : filters) {
+        if (!filter.loaded) {
+            counters.add(nullptr);
+            continue;
+        }
+        JsonObject entry = counters.add<JsonObject>();
+        entry["hours"] = filter.hours;
+        entry["remainingMinutes"] = FilterLifetime::minutes(filter.remainingMs());
+        entry["storageError"] = filter.storageError;
+    }
     doc["postPrintRemaining"] = postPrintSecondsRemaining(0, now);
     doc["postPrintRemaining2"] = postPrintSecondsRemaining(1, now);
     const auto connection = mqttConnectionStatus(now);
@@ -407,6 +418,39 @@ void handleSensorData() {
     String response;
     serializeJson(doc, response);
     webServer.send(200, "application/json", response);
+}
+
+void handleFilterLifetime() {
+    if (!isAuthorized()) {
+        webServer.requestAuthentication();
+        return;
+    }
+    int fan = 0;
+    if (!readIntegerArgument("fan", fan, 1, 2) || !fan) {
+        webServer.send(400, "text/plain", "Choose Fan 1 or Fan 2.");
+        return;
+    }
+    const bool reset = webServer.hasArg("reset");
+    int hours = 0;
+    if (reset == webServer.hasArg("hours") || (reset && webServer.arg("reset") != "1") ||
+        !readIntegerArgument("hours", hours, 0, maxFilterHours)) {
+        webServer.send(400, "text/plain", "Supply whole lifetime hours (0–65535) or reset=1.");
+        return;
+    }
+    const uint32_t now = millis();
+    fanloop(now); // Charge both outputs up to this instant before replacing one filter.
+    auto &filter = filters[fan - 1];
+    if (!filter.loaded) {
+        webServer.send(503, "text/plain", "Filter lifetime storage unavailable.");
+        return;
+    }
+    if (reset) hours = filter.hours;
+    if ((hours != filter.hours || (reset && hours)) &&
+        filter.store(filterKeys[fan - 1], hours, hours * msPerFilterHour, now) != ESP_OK) {
+        webServer.send(500, "text/plain", "Could not save filter lifetime.");
+        return;
+    }
+    handleSensorData();
 }
 
 void handleCancelPostPrint() {
@@ -498,6 +542,7 @@ void setupWebserver(){
     webServer.on("/getFanConfig", HTTP_GET, handleGetFanConfig);
     webServer.on("/updateFanConfig", HTTP_POST, handleUpdateFanConfig);
     webServer.on("/sensorData", HTTP_GET, handleSensorData);
+    webServer.on("/filterLifetime", HTTP_POST, handleFilterLifetime);
     webServer.on("/cancelPostPrint", HTTP_POST, handleCancelPostPrint);
 
     webServer.begin();

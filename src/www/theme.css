@@ -27,8 +27,8 @@ h1 { margin: 0; font-size: clamp(2rem,4vw,2.65rem); line-height: 1.1; letter-spa
 h2 { margin: 0 0 16px; font-size: 1.2rem; letter-spacing: -.025em; }
 .panel, .fangraph-container { background: white; border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 .fan-strip, .fan-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
-.fan-indicator { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-content: center; align-items: center; column-gap: 16px; background: var(--tint); border: 1px solid var(--line); border-radius: 12px; padding: 15px 20px; }
-.fan-stack { position: relative; grid-row: span 2; background: var(--green); border: 0; border-radius: 10px; width: 58px; height: 58px; padding: 0; }
+.fan-indicator { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-content: start; align-items: center; column-gap: 16px; background: var(--tint); border: 1px solid var(--line); border-radius: 12px; padding: 15px 20px; }
+.fan-stack { position: relative; grid-row: 1 / span 2; background: var(--green); border: 0; border-radius: 10px; width: 58px; height: 58px; padding: 0; }
 #fan2Indicator .fan-stack { background: var(--orange); }
 .fan-stack img { position: absolute; width: 48px; height: 48px; inset: 5px; object-fit: contain; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -88,6 +88,18 @@ footer { margin: 24px 0 0; font-size: .75rem; border-top: 1px solid var(--line);
 [role=status]:empty, [role=alert]:empty { display: none; }
 #save-notice { position: fixed; top: 18px; right: 18px; padding: 10px 16px; background: var(--green); color: white; border-radius: 8px; z-index: 5; }
 #wifi-frame { width: 100%; min-height: 640px; border: 0; display: block; }
+.filter-badge { grid-column: 2; justify-self: start; border-radius: 6px; padding: 3px 9px; margin-top: 5px; font-size: .83rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.filter-badge.healthy { background: #dbf1e2; color: #155331; }
+.filter-badge.warning { background: #fff0cb; color: #785006; }
+.filter-badge.critical { background: #fae4de; color: #962e1d; }
+.filter-settings { margin-top: 28px; }
+.filter-settings h2, .filter-settings h3 { margin: 0; }
+.filter-settings .hint { margin: 5px 0 14px; }
+.filter-forms { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.filter-rating, .filter-actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.filter-rating { justify-content: space-between; }
+.filter-rating input { width: 6rem; }
+button.secondary { font: inherit; font-size: .94rem; font-weight: 600; color: var(--green); background: white; border: 1px solid var(--line); border-radius: 6px; padding: .6rem 1rem; cursor: pointer; }
 @media(max-width:1050px) {
  .fan-pair .fan-option-row { grid-template-columns: 42px 1fr; }
  .fan-parameters { grid-column: 2; justify-self: start; }
@@ -98,6 +110,8 @@ footer { margin: 24px 0 0; font-size: .75rem; border-top: 1px solid var(--line);
  .mast a { flex: 1; text-align: center; padding: 12px 4px 9px; }
  .headline { flex-wrap: wrap; margin-top: 24px; }
  .fan-columns, .fan-columns:has(#fan2Features[hidden]):has(#graphPanel2[hidden]) .fan-pair:first-child { grid-template-columns: 1fr; }
+ .filter-forms { grid-template-columns: 1fr; }
+ .filter-badge { text-align: center; }
  .fan-strip { gap: 8px; } .fan-indicator { display:flex; flex-direction:column; gap:4px; padding:12px 4px; }
  .fan-label { font-size: 1rem; } .fan-source { font-size: .79rem; }
  .history-card,.panel,.fangraph-container { padding: 14px; }

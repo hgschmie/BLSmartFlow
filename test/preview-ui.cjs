@@ -5,8 +5,8 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const www = path.resolve(__dirname, '../src/www');
-const output = path.resolve(__dirname, '../images/2.0.0');
-const firmwareversion = 'Stable 2.0.0 (2026.11.25)';
+const output = path.resolve(__dirname, '../images/2.2.1');
+const firmwareversion = 'Stable 2.2.1 (2026.12.01)';
 const ranges = { '5m': [1, 300], '1h': [15, 240], '6h': [60, 360], '24h': [300, 288] };
 const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.ico':'image/x-icon' };
 
@@ -40,11 +40,12 @@ async function run() {
         debuging:true,debugingchange:false,mqttdebug:false, fansSynchronized:false,fan2Configured:true,
         staticfanspeed:100,staticfanspeed2:100,followPrinterFan:true,printerFanSource:'chamber',
         postPrint:false,postPrintSeconds:600,postPrintSpeed:100,postPrint2:true,postPrintSeconds2:600,postPrintSpeed2:100};
+      const filters = [{hours:1000, remainingMinutes:1000*60}, {hours:300, remainingMinutes:8*60+15}];
       let recovery = false, remaining = 520, savedSection;
       const started = Date.now();
       let historyReads = 0;
       const sensor = () => ({temp:154,speed:81,speed2:config.fansSynchronized?81:remaining?100:60,
-        printerFans:{chamber:70},postPrintRemaining:0,postPrintRemaining2:remaining,printerConnection:{state:'connected'}});
+        printerFans:{chamber:70},postPrintRemaining:0,postPrintRemaining2:remaining,filters,printerConnection:{state:'connected'}});
       await page.route('**/*',async route=>{
         const url = new URL(route.request().url());
         assert.equal(url.hostname,'preview.test');
@@ -55,6 +56,13 @@ async function run() {
             return route.fulfill({json:history(url.searchParams, 24*3600+3400+Math.floor((Date.now()-started)/1000))});
           case '/getOptions': return route.fulfill({json:config});
           case '/sensorData': return route.fulfill({json:sensor()});
+          case '/filterLifetime': {
+            const filter = filters[Number(params.get('fan'))-1];
+            if (params.has('hours')) filter.hours = Number(params.get('hours'));
+            else assert.equal(params.get('reset'), '1');
+            filter.remainingMinutes = filter.hours*60;
+            return route.fulfill({json:sensor()});
+          }
           case '/getFanConfig': return route.fulfill({json:{
             fansSynchronized:config.fansSynchronized,
             points:[{temp:30,speed:0},{temp:100,speed:30},{temp:180,speed:65},{temp:250,speed:100}],
@@ -82,11 +90,14 @@ async function run() {
         await page.evaluate(()=>document.fonts.ready);
         assert(await page.evaluate(()=>[...document.images].every(img=>img.complete && img.naturalWidth>0)),name+' images');
         assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), name+' overflows');
-        await page.screenshot({path:path.join(output,name+'-'+device+'.png'),fullPage:true,animations:'disabled'});
+        if (!process.argv[2] || process.argv[2] === name)
+          await page.screenshot({path:path.join(output,name+'-'+device+'.png'),fullPage:true,animations:'disabled'});
       }
       const tab = name=>page.getByRole('navigation').getByRole('link',{name,exact:true}).click();
       await page.goto('http://preview.test/');
       await page.waitForFunction(()=>document.querySelector('#reading2').textContent === '100%');
+      await page.getByText('Filter · 1000 hours, 0 minutes remaining', {exact:true}).waitFor();
+      await page.getByText('Filter critical · 8 hours, 15 minutes remaining', {exact:true}).waitFor();
       await shot('dashboard');
       for (const [range, [, count]] of Object.entries(ranges)) {
         await page.selectOption('#historyRange',range);
@@ -120,6 +131,12 @@ async function run() {
       assert.equal(savedSection,'fans');
       await page.waitForSelector('#save-notice',{state:'hidden'});
       await shot('fans-synchronized');
+      await page.click('#resetFilter2');
+      await page.waitForFunction(()=>document.querySelector('#filterBadge2').textContent.includes('300 hours, 0 minutes'));
+      await page.fill('#filterHours1','0');
+      await page.click('#saveFilter1');
+      await page.waitForFunction(()=>document.querySelector('#filterBadge1').hidden && document.querySelector('#resetFilter1').disabled);
+      assert.equal(filters[1].hours,300);
       recovery = true;
       await page.goto('http://preview.test/');
       await page.getByText('No Wi-Fi network is configured.',{exact:false}).waitFor();

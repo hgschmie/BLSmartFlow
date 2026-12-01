@@ -30,6 +30,7 @@
             </button>
             <span class="fan-label"><span id="fan1Label">Fan 1</span>: <span id="fan1Percent">-</span>%</span>
             <span id="fan1Source" class="fan-label fan-source"></span>
+            <span id="filterBadge1" class="filter-badge" hidden></span>
           </div>
           <div id="fan2Indicator" class="fan-indicator">
             <button id="fanButton2" type="button" class="fan-stack" aria-label="Fan 2" disabled>
@@ -38,6 +39,7 @@
             </button>
             <span class="fan-label"><span class="fan-two">Fan 2</span>: <span id="fan2Percent">-</span>%</span>
             <span id="fan2Source" class="fan-label fan-source"></span>
+            <span id="filterBadge2" class="filter-badge" hidden></span>
           </div>
         </div><p id="fan-action-status" role="alert"></p>
         <div class="history-heading">
@@ -286,6 +288,36 @@
             </div>
           </fieldset><p id="fans-status" role="status"></p><input type="submit" id="saveFans" value="Save Fan Settings" disabled>
         </form>
+        <section class="filter-settings" aria-labelledby="filters-heading">
+          <h2 id="filters-heading">Filters</h2>
+          <p class="hint">Set each filter’s rated lifetime in hours. Use 0 to disable tracking. After replacing a filter, reset its lifetime.</p>
+          <div class="filter-forms">
+            <form id="filterForm1" class="panel" aria-label="Fan 1 filter">
+              <h3>Fan 1</h3>
+              <div class="filter-rating">
+                <label for="filterHours1">Filter lifetime hours</label>
+                <input id="filterHours1" type="number" min="0" max="65535" step="1" required disabled>
+              </div>
+              <div class="filter-actions">
+                <button class="primary" id="saveFilter1" type="submit" disabled>Save hours</button>
+                <button class="secondary" id="resetFilter1" type="button" disabled>Reset lifetime</button>
+              </div>
+              <p id="filterStatus1" role="status"></p>
+            </form>
+            <form id="filterForm2" class="panel" aria-label="Fan 2 filter">
+              <h3>Fan 2</h3>
+              <div class="filter-rating">
+                <label for="filterHours2">Filter lifetime hours</label>
+                <input id="filterHours2" type="number" min="0" max="65535" step="1" required disabled>
+              </div>
+              <div class="filter-actions">
+                <button class="primary" id="saveFilter2" type="submit" disabled>Save hours</button>
+                <button class="secondary" id="resetFilter2" type="button" disabled>Reset lifetime</button>
+              </div>
+              <p id="filterStatus2" role="status"></p>
+            </form>
+          </div>
+        </section>
       </section>
       <section id="wifiTab" class="tab-content">
         <iframe id="wifi-frame" title="WiFi Setup">
@@ -309,7 +341,7 @@
     let postPrintRemaining = [0, 0];
     let sensorRequestActive = false;
     let sensorGeneration = 0;
-    let cancelingPostPrint = false;
+    let sensorActionPending = false;
     let connectionStatusTimer;
     let curves = [[], []];
     let followCurves = [[], []];
@@ -349,7 +381,7 @@
 
     function canEditCurve(fan = 0) {
       return optionsLoaded && curvesLoaded && editors[fan].chart && !(fansSynchronized && fan === 1) &&
-        !optionsSaving && !curveSaving && !cancelingPostPrint && !pendingModeChange();
+        !optionsSaving && !curveSaving && !sensorActionPending && !pendingModeChange();
     }
 
     function selectedAnchor(fan) {
@@ -372,14 +404,15 @@
     }
 
     function updateControls() {
-      $('settings-fields').disabled = !optionsLoaded || optionsSaving || cancelingPostPrint;
-      $('saveOptions').disabled = !optionsLoaded || optionsSaving || curveSaving || cancelingPostPrint;
+      $('settings-fields').disabled = !optionsLoaded || optionsSaving || sensorActionPending;
+      $('saveOptions').disabled = !optionsLoaded || optionsSaving || curveSaving || sensorActionPending;
       $('fans-fields').disabled = $('settings-fields').disabled;
       $('saveFans').disabled = $('saveOptions').disabled;
       renderFeatureSections();
       renderFanSources();
+      for (let fan = 0; fan < 2; ++fan) updateFilterControls(fan);
       for (const name of ['debugingchange', 'mqttdebug']) {
-        $(name).disabled = !$('debuging').checked || !optionsLoaded || optionsSaving || cancelingPostPrint;
+        $(name).disabled = !$('debuging').checked || !optionsLoaded || optionsSaving || sensorActionPending;
       }
       for (let fan = 0; fan < 2; ++fan) {
         const editable = Boolean(canEditCurve(fan));
@@ -394,7 +427,7 @@
         field('removePointBtn', fan).disabled = !editable || anchor || editor.creatingPoint ||
           editor.selectedIndex === null || activeCurve(fan).length <= 1;
       }
-      $('retryCurves').disabled = !optionsLoaded || optionsSaving || curveSaving || cancelingPostPrint;
+      $('retryCurves').disabled = !optionsLoaded || optionsSaving || curveSaving || sensorActionPending;
       $('mode-status').textContent = optionsLoaded && pendingModeChange()
         ? 'Save Fan Settings to apply the mode change before editing curves.' : '';
     }
@@ -412,7 +445,7 @@
         $('fan' + (fan + 1) + 'Source').textContent = remaining > 0
           ? 'Post Print: ' + remaining + 's' : (printerFanLabels[activeFollowSources[index]] || '');
         const button = field('fanButton', fan);
-        button.disabled = remaining <= 0 || !optionsLoaded || optionsSaving || curveSaving || cancelingPostPrint;
+        button.disabled = remaining <= 0 || !optionsLoaded || optionsSaving || curveSaving || sensorActionPending;
         button.ariaLabel = remaining > 0 ? 'Cancel Post Print for ' + fanTitle(fan) : fanTitle(fan);
         button.title = remaining > 0 ? button.ariaLabel + ' and resume normal control' : '';
       }
@@ -515,7 +548,7 @@
       const feedback = $(section === 'fans' ? 'fans-status' : 'settings-status');
       const form = $(section === 'fans' ? 'fans-form' : 'settings-form');
       event.preventDefault();
-      if (!optionsLoaded || optionsSaving || curveSaving || cancelingPostPrint || !form.reportValidity()) return false;
+      if (!optionsLoaded || optionsSaving || curveSaving || sensorActionPending || !form.reportValidity()) return false;
       const parameters = new URLSearchParams(new FormData(form));
       parameters.set('section', section);
       if (section === 'fans') {
@@ -755,10 +788,86 @@
       if (message) connectionStatusTimer = setTimeout(() => renderPrinterConnection(null, true), 5000);
     }
 
+    const filterHours = [null, null];
+    const filterDraft = [false, false];
+
+    function updateFilterControls(fan) {
+      const input = field('filterHours', fan);
+      const unavailable = filterHours[fan] === null || sensorActionPending || optionsSaving || curveSaving;
+      input.disabled = unavailable;
+      const changed = input.value === '' || Number(input.value) !== filterHours[fan];
+      field('saveFilter', fan).disabled = unavailable || !changed;
+      field('resetFilter', fan).disabled = unavailable || changed || filterHours[fan] === 0;
+    }
+
+    function renderFilters(readings) {
+      for (let fan = 0; fan < 2; ++fan) {
+        const reading = readings?.[fan];
+        const input = field('filterHours', fan);
+        filterHours[fan] = reading?.hours ?? null;
+        if (reading && !filterDraft[fan]) input.value = reading.hours;
+        updateFilterControls(fan);
+
+        const badge = field('filterBadge', fan);
+        badge.hidden = reading?.hours === 0 || !readings;
+        if (badge.hidden) continue;
+        if (!reading) {
+          badge.className = 'filter-badge critical';
+          badge.textContent = 'Filter lifetime unavailable';
+          continue;
+        }
+        const minutes = reading.remainingMinutes;
+        const hours = Math.floor(minutes / 60);
+        const extraMinutes = minutes % 60;
+        const time = hours + (hours === 1 ? ' hour, ' : ' hours, ') +
+          extraMinutes + (extraMinutes === 1 ? ' minute' : ' minutes');
+        let level = 'healthy', label = 'Filter';
+        if (minutes <= 600) {
+          level = 'critical';
+          label = minutes === 0 ? 'Replace filter' : 'Filter critical';
+        } else if (minutes <= 6000) {
+          level = 'warning';
+          label = 'Filter low';
+        }
+        badge.className = 'filter-badge ' + level;
+        badge.textContent = label + ' · ' + time + ' remaining' + (reading.storageError ? ' · Save pending' : '');
+      }
+    }
+
+    async function saveFilter(fan, reset) {
+      if (field(reset ? 'resetFilter' : 'saveFilter', fan).disabled) return;
+      const input = field('filterHours', fan);
+      if (!reset && !input.reportValidity()) return;
+      const body = new URLSearchParams({ fan: String(fan + 1) });
+      body.set(reset ? 'reset' : 'hours', reset ? '1' : input.value);
+      sensorActionPending = true;
+      ++sensorGeneration;
+      const status = field('filterStatus', fan);
+      status.textContent = '';
+      hideSaveNotice();
+      updateControls();
+      try {
+        const response = await fetch('/filterLifetime', {
+          method: 'POST', body, signal: window.AbortSignal?.timeout?.(10000)
+        });
+        if (!response.ok) throw new Error(await response.text());
+        const sensor = await response.json();
+        filterDraft[fan] = false;
+        applySensorData(sensor);
+        showSaveNotice('Fan ' + (fan + 1) + (reset ? ' filter lifetime reset.' : ' filter hours saved.'));
+      } catch (error) {
+        status.textContent = 'Could not confirm the filter update. ' + error.message;
+      } finally {
+        sensorActionPending = false;
+        updateControls();
+      }
+    }
+
     function applySensorData(sensor) {
       renderPrinterConnection(sensor.printerConnection);
       const speed2 = sensor.speed2 === undefined ? sensor.speed : sensor.speed2;
       lastSensor = sensor;
+      renderFilters(sensor.filters);
       renderTelemetry();
       $('fan1Percent').textContent = sensor.speed;
       $('fan2Percent').textContent = speed2;
@@ -771,7 +880,7 @@
     async function cancelPostPrint(fan) {
       if (field('fanButton', fan).disabled) return;
       const target = fansSynchronized ? 0 : fan;
-      cancelingPostPrint = true;
+      sensorActionPending = true;
       ++sensorGeneration; // Discard polls started before this cancellation.
       hideSaveNotice();
       $('fan-action-status').textContent = '';
@@ -787,13 +896,13 @@
       } catch (error) {
         $('fan-action-status').textContent = 'Unable to confirm Post Print cancellation. ' + error.message;
       } finally {
-        cancelingPostPrint = false;
+        sensorActionPending = false;
         updateControls();
       }
     }
 
     async function fetchSensorData() {
-      if (sensorRequestActive || cancelingPostPrint) return;
+      if (sensorRequestActive || sensorActionPending) return;
       sensorRequestActive = true;
       const generation = sensorGeneration;
       try {
@@ -812,6 +921,17 @@
 
     for (let fan = 0; fan < 2; ++fan) {
       field('fanButton', fan).addEventListener('click', () => cancelPostPrint(fan));
+      field('filterHours', fan).addEventListener('input', () => {
+        const value = field('filterHours', fan).value;
+        filterDraft[fan] = value === '' || Number(value) !== filterHours[fan];
+        field('filterStatus', fan).textContent = '';
+        updateFilterControls(fan);
+      });
+      field('filterForm', fan).addEventListener('submit', event => {
+        event.preventDefault();
+        saveFilter(fan, false);
+      });
+      field('resetFilter', fan).addEventListener('click', () => saveFilter(fan, true));
     }
 
     $('fansSynchronized').addEventListener('change', event => {

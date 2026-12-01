@@ -24,7 +24,13 @@ void resetMqttTransport() {
     mqttLastState = -1;
     WiFi.connectionStatus = WL_CONNECTED;
 }
+void resetFilterRuntime() {
+    for (auto &filter : filters) filter = FilterLifetime{};
+    filterLastTick = 0;
+}
 void reset() {
+    mockFilterNvs = {};
+    resetFilterRuntime();
     resetMqttTransport();
     printerConfig = PrinterConfig{};
     applyDebugLogging();
@@ -63,6 +69,7 @@ void putConfig(const std::string &json) {
 }
 std::string savedConfig() { return *LittleFS.files.at(configPath); }
 void reboot() {
+    resetFilterRuntime();
     printerConfig = PrinterConfig{};
     globalVariables = GlobalVariables{};
     printerVariables = PrinterVariables{};
@@ -120,8 +127,10 @@ template<class T> void check(const char *name, T test) {
 #include "debug-log-tests.h"
 
 #include "history-tests.h"
+#include "filter-tests.h"
 
 int main() {
+    filterTests();
     historyTests();
     debugLoggingTests();
     diagnosticsTests();

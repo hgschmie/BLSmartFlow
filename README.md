@@ -15,13 +15,14 @@ The BLSmartflow is an ESP32 based device that connects to your Bambulab X1,X1C,P
 - Per-fan static speed overrides
 - Per-fan printer fan following with adjustable speed mapping and a minimum starting speed
 - Per-fan Post Print timers with a chosen duration and speed
+- Per-fan filter lifetime tracking with replacement warnings on the Dashboard
 - Separate animated fan indicators
 - Live printer connection status with a retry countdown
 - Automatic Wi-Fi recovery hotspot with a built-in setup page
 
 ### Controller pages
 
-Open the controller’s IP address to see the Dashboard. Select a fan image during Post Print to cancel its timer and resume normal control. Settings contains printer credentials and the debugging switches. Fans contains synchronization, per-fan modes, timers, and curve editors. WiFi opens network setup. The recovery hotspot opens WiFi setup automatically.
+Open the controller’s IP address to see the Dashboard. Select a fan image during Post Print to cancel its timer and resume normal control. Settings contains printer credentials and the debugging switches. Fans contains synchronization, per-fan modes, timers, curve editors, and filter lifetime settings. WiFi opens network setup. The recovery hotspot opens WiFi setup automatically.
 
 The controller records nozzle temperature and both commanded fan output percentages every second, including while the browser is closed. The three graphs share the selected range. Longer ranges show interval averages and update the current interval every second. A nozzle interval with missing temperature data appears as a gap. History uses about 19 KB of RAM and starts fresh after a restart.
 
@@ -38,10 +39,10 @@ These screenshots use simulated printer data.
 
 | Page | Desktop | Mobile |
 | --- | --- | --- |
-| Dashboard | [Desktop](images/2.0.0/dashboard-desktop.png) | [Mobile](images/2.0.0/dashboard-mobile.png) |
-| Settings | [Desktop](images/2.0.0/settings-desktop.png) | [Mobile](images/2.0.0/settings-mobile.png) |
-| Fans | [Desktop](images/2.0.0/fans-desktop.png) | [Mobile](images/2.0.0/fans-mobile.png) |
-| WiFi | [Desktop](images/2.0.0/wifi-desktop.png) | [Mobile](images/2.0.0/wifi-mobile.png) |
+| Dashboard | [Desktop](images/2.2.1/dashboard-desktop.png) | [Mobile](images/2.2.1/dashboard-mobile.png) |
+| Settings | [Desktop](images/2.2.0/settings-desktop.png) | [Mobile](images/2.2.0/settings-mobile.png) |
+| Fans | [Desktop](images/2.2.0/fans-desktop.png) | [Mobile](images/2.2.0/fans-mobile.png) |
+| WiFi | [Desktop](images/2.2.0/wifi-desktop.png) | [Mobile](images/2.2.0/wifi-mobile.png) |
 
 ### Changelog
 
@@ -73,7 +74,7 @@ From the project folder, upload the versioned firmware image to the controller. 
 
 ```bash
 curl --fail --show-error \
-  -F "update=@build/esp32dev/firmware-2.1.0.bin" \
+  -F "update=@build/esp32dev/firmware-2.2.1.bin" \
   "http://CONTROLLER_IP/update"
 ```
 
@@ -175,6 +176,14 @@ Each source starts at **0% after boot** and keeps its last valid speed when MQTT
 `/getOptions` and `/submitOptions` add `followPrinterFan` and `printerFanSource` (and `followPrinterFan2` / `printerFanSource2`). Sources are `part`, `auxiliary`, `chamber`, or `heatbreak`. The form posts explicit `on`/`off` values; requests enabling both overrides are rejected. `/sensorData` adds `printerFans`, containing each source's last percentage or `null` before its first report.
 
 `/getFanConfig` also returns `followPoints` and `followPoints2`, with points shaped as `{"input":1,"speed":35}`. To update one, POST `mode=follow`, `fan=1` or `fan=2`, and a `points` form field such as `{"points":[{"input":0,"speed":0},{"input":1,"speed":35},{"input":100,"speed":100}]}` to `/updateFanConfig`. `mode=temperature` (or omitting `mode`) continues to edit the temperature curve using `temp` keys.
+
+#### Filter lifetime
+
+On **Fans → Filters**, enter the filter’s rated lifetime in whole hours for each fan and select **Save hours**. Tracking is disabled by default. A value of **0** disables tracking and hides that filter on the Dashboard. Each physical output has its own counter, including when **Synchronize Fans** is on.
+
+The controller counts time whenever the output commands a speed above 0%, including during Post Print. Short runs accumulate into full minutes. The Dashboard shows the remaining hours and minutes in green above 100 hours, amber at 100 hours or less, and red at 10 hours or less. At zero it shows **Replace filter** and the fan continues its configured operation.
+
+After replacing a filter, select **Reset lifetime** for that fan. Saving a different rating also starts it at the new full lifetime. Completed minutes are saved in the ESP32’s flash. A power interruption can discard the current partial minute.
 
 #### Post Print
 

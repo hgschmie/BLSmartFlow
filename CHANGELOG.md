@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.1 — 2026-12-01
+
+- The Dashboard spells out remaining filter lifetime, for example **1000 hours, 0 minutes**.
+
+## 2.2.0 — 2026-12-01
+
+- Added a filter lifetime in hours and a replacement reset for each fan. Each counter tracks its own output across all fan modes, including synchronized operation, and saves completed minutes across restarts. Set the lifetime to 0 to disable tracking.
+- The Dashboard shows hours and minutes remaining, warns at 100 and 10 hours, and shows **Replace filter** at zero. Expiration leaves fan control active.
+
 ## 2.1.0 — 2026-11-28
 
 - A new print's first `RUNNING` report ends any active Post Print timers. Both fan outputs immediately resume their configured modes. Post Print starts a fresh timer when the new job ends.

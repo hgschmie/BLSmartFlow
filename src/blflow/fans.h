@@ -3,6 +3,7 @@
 
 #include "types.h"
 #include "post-print.h"
+#include "filter-lifetime.h"
 
 const int FanPower1 = 17;
 const int FanPower2 = 16;
@@ -31,6 +32,11 @@ void fanloop(uint32_t now = millis()) {
             printerConfig.followPrinterFan2, printerConfig.printerFanSource2, printerConfig.fanGraph2, printerConfig.followGraph2, temperature);
         if (printerVariables.postPrint[1].active) speed2 = printerVariables.postPrint[1].speed;
     }
+    // Elapsed time belongs to the PWM values applied on the previous call.
+    const uint32_t elapsed = now - filterLastTick;
+    filterLastTick = now;
+    filters[0].update(filterKeys[0], elapsed, globalVariables.fanSpeed > 0, speed1 > 0, now);
+    filters[1].update(filterKeys[1], elapsed, globalVariables.fanSpeed2 > 0, speed2 > 0, now);
     globalVariables.fanSpeed = speed1;
     globalVariables.fanSpeed2 = speed2;
     analogWrite(FanPower1, map(speed1, 0, 100, 0, 255));
