@@ -46,7 +46,13 @@ These screenshots use simulated printer data.
 
 ### Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the release history.
+Browse [release notes and firmware downloads](RELEASES.md) or see the [detailed changelog](CHANGELOG.md).
+
+### Firmware releases
+
+Each release has two ESP32 images. Choose `firmware-<version>.bin` for the controller’s web updater or an OTA upload with curl. Use `firmware-<version>-full.bin` for a full USB installation at offset `0x0`. Writing the full image overwrites the device’s flash, including saved settings. [GitHub Releases](https://github.com/hgschmie/BLSmartFlow/releases)
+
+For new releases, commit the matching `custom_version` and changelog entry, then push a `v<major>.<feature>.<build>` tag to this fork. GitHub Actions builds both images and publishes them with that version’s changelog entry. Running **Build and release BL Smart Flow+ firmware** manually produces a downloadable build for inspection.
 
 ### Development Environment
 
